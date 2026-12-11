@@ -8,6 +8,7 @@
   const $ = (id) => document.getElementById(id);
   const rightPane = document.querySelector(".pane.right");
   if (!rightPane) return;
+  const isPhone = () => (window.innerWidth || 0) <= 599;
 
   /* ---------- 1. Bottom Navigation Bar ---------- */
   const bnav = document.createElement("nav");
