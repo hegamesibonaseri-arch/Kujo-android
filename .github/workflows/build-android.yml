@@ -1,0 +1,56 @@
+name: Build KUJO Android APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Set up Java 17 (for Android Gradle)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Run KUJO Core Regression Suite (if present)
+        run: |
+          if [ -f "www/proto/regress.js" ]; then
+            node www/proto/regress.js
+          else
+            echo "regress.js not found in www/proto/, skipping test gate."
+          fi
+
+      - name: Install Capacitor dependencies
+        run: npm install
+
+      - name: Generate and sync Android project
+        run: |
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+
+      - name: Build Debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload KUJO APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: KUJO-v0.21.0-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30

@@ -1,0 +1,10 @@
+{
+  "appId": "studio.kujo.lyric",
+  "appName": "KUJO",
+  "webDir": "www",
+  "bundledWebRuntime": false,
+  "android": {
+    "backgroundColor": "#101114",
+    "allowMixedContent": false
+  }
+}
