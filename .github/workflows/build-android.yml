@@ -37,6 +37,16 @@ jobs:
           fi
           npx cap sync android
 
+      - name: Harden AndroidManifest.xml (OWASP MASVS)
+        run: |
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          if [ -f "$MANIFEST" ]; then
+            sed -i 's/android:allowBackup="true"/android:allowBackup="false"/g' "$MANIFEST"
+            if ! grep -q 'android:usesCleartextTraffic' "$MANIFEST"; then
+              sed -i 's/<application /<application android:usesCleartextTraffic="false" /' "$MANIFEST"
+            fi
+          fi
+
       - name: Setup Gradle cache
         uses: gradle/actions/setup-gradle@v4
 

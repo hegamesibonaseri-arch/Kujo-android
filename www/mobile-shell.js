@@ -10,18 +10,46 @@
   if (!rightPane) return;
   const isPhone = () => (window.innerWidth || 0) <= 599;
 
-  /* ---------- 1. Bottom Navigation Bar ---------- */
+  /* Optional native tactile feedback via @capacitor/haptics */
+  function triggerHaptic(style) {
+    try {
+      const H = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Haptics;
+      if (H && H.impact) H.impact({ style: style || "LIGHT" });
+    } catch (_) {}
+  }
+
+  /* ---------- 1. Bottom Navigation Bar (Material 3 Icon + Label) ---------- */
   const bnav = document.createElement("nav");
   bnav.className = "m-bnav";
   bnav.setAttribute("aria-label", "Main studio sections");
   const views = [
-    { id: "write", label: "Write", desc: "Open lyric editor" },
-    { id: "vault", label: "Vault", desc: "Open saved lines, titles, and ideas" },
-    { id: "drafts", label: "Drafts", desc: "Open version history and snapshots" },
-    { id: "deliver", label: "Deliver", desc: "Open export and print options" }
+    {
+      id: "write",
+      label: "Write",
+      desc: "Open lyric editor",
+      svg: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zm17.71-10.21a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>'
+    },
+    {
+      id: "vault",
+      label: "Vault",
+      desc: "Open saved lines, titles, and ideas",
+      svg: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v2H4V6zm2 4h12v10H6V10zm4 3v2h4v-2h-4z"/></svg>'
+    },
+    {
+      id: "drafts",
+      label: "Drafts",
+      desc: "Open version history and snapshots",
+      svg: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3a9 9 0 1 0 8.95 10h-2.02A7 7 0 1 1 13 5v3l4-4-4-4v3zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z"/></svg>'
+    },
+    {
+      id: "deliver",
+      label: "Deliver",
+      desc: "Open export and print options",
+      svg: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l5 5h-3v6h-4V8H7l5-5zm-7 14h14v2H5v-2z"/></svg>'
+    }
   ];
   bnav.innerHTML = views
-    .map((v, i) => `<button type="button" data-mview="${v.id}" aria-label="${v.desc}" aria-current="${i === 0 ? "page" : "false"}" class="${i === 0 ? "on" : ""}">${v.label}</button>`)
+    .map((v, i) => `<button type="button" data-mview="${v.id}" aria-label="${v.desc}" aria-current="${i === 0 ? "page" : "false"}" class="${i === 0 ? "on" : ""}">${v.svg}<span>${v.label}</span></button>`)
     .join("");
   document.body.appendChild(bnav);
 
@@ -74,11 +102,12 @@
 
   pill.querySelectorAll("button").forEach((b) => {
     b.onclick = () => {
+      triggerHaptic("LIGHT");
       if (activeSheet === b.dataset.mtab) closeSheet();
       else openSheet(b.dataset.mtab, false);
     };
   });
-  $("mSheetClose").onclick = closeSheet;
+  $("mSheetClose").onclick = () => { triggerHaptic("LIGHT"); closeSheet(); };
 
   let dragY = 0;
   sheetBar.addEventListener("touchstart", (e) => { dragY = e.touches[0].clientY; }, { passive: true });
@@ -94,6 +123,7 @@
 
   bnav.querySelectorAll("button").forEach((b) => {
     b.onclick = () => {
+      triggerHaptic("LIGHT");
       closeSheet();
       const target = document.querySelector(`.nav button[data-view="${b.dataset.mview}"]`);
       if (target) target.click();
@@ -114,9 +144,19 @@
   const viewObs = new MutationObserver(syncViewChrome);
   document.querySelectorAll(".view").forEach((v) => viewObs.observe(v, { attributes: true, attributeFilter: ["class"] }));
 
-  /* Hide fixed bottom chrome on phones while typing in the lyric editor */
+  /* Hide fixed bottom chrome on phones while typing + floating Done chip */
+  const kbdDone = document.createElement("button");
+  kbdDone.type = "button";
+  kbdDone.id = "mKbdDone";
+  kbdDone.className = "m-kbd-done";
+  kbdDone.setAttribute("aria-label", "Dismiss keyboard");
+  kbdDone.textContent = "Done";
+  document.body.appendChild(kbdDone);
+
   const editorEl = $("editor");
   if (editorEl) {
+    kbdDone.addEventListener("mousedown", (e) => e.preventDefault());
+    kbdDone.onclick = () => { triggerHaptic("LIGHT"); editorEl.blur(); };
     editorEl.addEventListener("focus", () => {
       if (isPhone()) document.body.classList.add("m-kbd");
     });

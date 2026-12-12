@@ -178,11 +178,33 @@
   /* ---------- 3. Print / PDF Bridge ---------- */
   if (isNative) {
     const origPrint = global.print ? global.print.bind(global) : null;
-    global.print = function () {
+    global.print = async function () {
+      const sheet = document.getElementById("printsheet");
+      const content = sheet ? sheet.innerHTML : document.body.innerHTML;
       if (Plugins.Printer && Plugins.Printer.print) {
-        const sheet = document.getElementById("printsheet");
-        Plugins.Printer.print({ content: sheet ? sheet.innerHTML : document.body.innerHTML });
+        Plugins.Printer.print({ content });
         return;
+      }
+      if (Filesystem && Share) {
+        try {
+          const titleEl = document.getElementById("doctitle");
+          const rawTitle = (titleEl && titleEl.value && titleEl.value.trim()) || "kujo-sheet";
+          const safeName = rawTitle.replace(/[\\/:*?"<>|]+/g, "_") + ".html";
+          const docHtml =
+            "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\">" +
+            "<title>" + rawTitle.replace(/[<>&"]/g, "") + "</title>" +
+            "<style>body{font:15px/1.6 Georgia,serif;max-width:720px;margin:24px auto;padding:0 16px;color:#111;}" +
+            "h1{font-size:22px;margin-bottom:12px;}pre{white-space:pre-wrap;font-family:inherit;}</style>" +
+            "</head><body>" + content + "</body></html>";
+          await Filesystem.writeFile({ path: safeName, data: docHtml, directory: "CACHE", encoding: "utf8" });
+          const uriRes = await Filesystem.getUri({ path: safeName, directory: "CACHE" });
+          if (uriRes && uriRes.uri) {
+            await Share.share({ title: safeName, url: uriRes.uri, dialogTitle: "Print / Share Lyric Sheet" });
+            return;
+          }
+        } catch (e) {
+          console.warn("[KUJO Bridge] HTML print-sheet share failed:", e);
+        }
       }
       if (origPrint) origPrint();
     };

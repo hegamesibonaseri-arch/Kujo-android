@@ -22,8 +22,8 @@ function test(name, fn) {
   }
 }
 
-test("JS syntax check on www/android-bridge.js, www/mobile-shell.js, www/proto/ui.js", () => {
-  for (const rel of ["www/android-bridge.js", "www/mobile-shell.js", "www/proto/ui.js"]) {
+test("JS syntax check on www/kujo-core.js, www/android-bridge.js, www/mobile-shell.js, www/proto/ui.js", () => {
+  for (const rel of ["www/kujo-core.js", "www/android-bridge.js", "www/mobile-shell.js", "www/proto/ui.js"]) {
     execFileSync(process.execPath, ["--check", path.join(root, rel)]);
   }
 });
@@ -34,9 +34,13 @@ test("No duplicate root web/workflow files causing drift", () => {
   }
 });
 
-test("www/index.html includes viewport-fit=cover for Android safe-area insets", () => {
+test("www/index.html includes viewport-fit=cover, strict CSP, and zero inline scripts", () => {
   const html = fs.readFileSync(path.join(www, "index.html"), "utf8");
   assert.ok(html.includes("viewport-fit=cover"), "Missing viewport-fit=cover in www/index.html");
+  assert.ok(html.includes("Content-Security-Policy"), "Missing CSP meta tag in www/index.html");
+  assert.ok(html.includes("script-src 'self'"), "CSP must enforce script-src 'self'");
+  assert.ok(!/<script>/.test(html), "www/index.html must not contain inline <script> blocks");
+  assert.ok(html.includes('<script src="kujo-core.js"></script>'), "Missing external kujo-core.js reference");
 });
 
 test("www/proto/ui.js escapes all XSS sinks and single quotes in esc()", () => {
@@ -49,13 +53,21 @@ test("www/proto/ui.js escapes all XSS sinks and single quotes in esc()", () => {
   assert.ok(ui.includes('data-snap="${esc(h.id)}"'), "renderDrafts must escape h.id");
 });
 
-test("www/android-bridge.js implements atomic flushNow, backButton, pagehide, and boot error handling", () => {
+test("www/android-bridge.js implements atomic flushNow, backButton, pagehide, boot catch, and HTML print share", () => {
   const bridge = fs.readFileSync(path.join(www, "android-bridge.js"), "utf8");
   assert.ok(bridge.includes("async function flushNow()"), "Missing flushNow()");
   assert.ok(bridge.includes("Filesystem.rename("), "Missing atomic rename in flushNow()");
   assert.ok(bridge.includes('App.addListener("backButton"'), "Missing Android hardware backButton listener");
   assert.ok(bridge.includes('addEventListener("pagehide"'), "Missing pagehide flush listener");
   assert.ok(bridge.includes("catch (err)"), "Missing try/catch in boot()");
+  assert.ok(bridge.includes("Print / Share Lyric Sheet"), "Missing HTML print-sheet share fallback");
+});
+
+test("www/mobile-shell.js implements Material 3 nav icons, haptics, and keyboard Done chip", () => {
+  const shell = fs.readFileSync(path.join(www, "mobile-shell.js"), "utf8");
+  assert.ok(shell.includes("<svg viewBox="), "Missing inline SVG icons in bottom nav");
+  assert.ok(shell.includes("function triggerHaptic("), "Missing triggerHaptic helper");
+  assert.ok(shell.includes('kbdDone.id = "mKbdDone"'), "Missing floating keyboard Done chip");
 });
 
 if (process.exitCode) {
