@@ -586,7 +586,7 @@ In the shape of where you are`;
     };
     $("arc").innerHTML = `<line x1="0" y1="${py(.5)}" x2="${W}" y2="${py(.5)}" stroke="#252b34" stroke-dasharray="2 5"/>` +
       line("a", "#7fb8ac", true) + line("v", "#e9b872", false);
-    $("arclegend").innerHTML = arc.map(a => `<span>${a.label}</span>`).join("");
+    $("arclegend").innerHTML = arc.map(a => `<span>${esc(a.label)}</span>`).join("");
 
     $("craftrt").textContent = `${A.craft.words} words scanned`;
     $("notes").innerHTML = A.craft.notes.length
@@ -772,7 +772,7 @@ In the shape of where you are`;
         const loaded = isMine || (!customActive() && sec.prog === chordState.prog);
         return `<button type="button" class="sect${loaded ? " loaded" : ""}" data-s="${i}" title="` +
           (loaded ? "this is what the player is looping" : "load this section's harmony") + `">
-          <div class="lab">${sec.label}</div><div class="val">
+          <div class="lab">${esc(sec.label)}</div><div class="val">
           <div class="ch">${chords.join(" – ")}${isMine ? ' <span class="mine">your own</span>' : ""}</div>
           <div class="rs">${isMine ? "You put this here, so this is what the player is looping now." : sec.reason}</div>
           </div></button>`;
@@ -2567,21 +2567,22 @@ In the shape of where you are`;
       const inDraft = f.kind === "title" && f.text.trim() && draftLower.indexOf(f.text.trim().toLowerCase()) >= 0;
       const isTitle = f.kind === "title";
       const tags = [
-        `<span>${f.kind}</span>`,
-        `<span>${f.syllables} syl</span>`,
+        `<span>${esc(f.kind)}</span>`,
+        `<span>${esc(f.syllables)} syl</span>`,
         !isTitle && f.mood ? `<span>${esc(f.mood)}</span>` : "",
         !isTitle && fragRhymeLabel(f) ? `<span title="rhyme sound">${esc(fragRhymeLabel(f))}</span>` : "",
         !isTitle && mates ? `<span class="mates" title="other fragments with the same rhyme sound">+${mates} same rhyme</span>` : "",
         isTitle && f.text.trim().split(/\s+/).length > 5 ? `<span>long for a title</span>` : "",
         inDraft ? `<span class="indraft">in your draft</span>` : ""
       ].filter(Boolean).join("");
+      const fid = esc(f.id);
       return `<div class="frag">
         <div class="txt">${esc(f.text)}</div>
         <div class="meta">${tags}</div>
         <div class="acts">
-          <button data-ins="${f.id}">Insert</button>
-          <button data-copy="${f.id}">Copy</button>
-          <button data-del="${f.id}">Delete</button>
+          <button data-ins="${fid}">Insert</button>
+          <button data-copy="${fid}">Copy</button>
+          <button data-del="${fid}">Delete</button>
         </div>
       </div>`;
     }).join("");
@@ -2605,7 +2606,7 @@ In the shape of where you are`;
       persist(); renderVault();
     });
   }
-  function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+  function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
 
   /* ================= drafts / history ================= */
   /* A count cap is not a size cap: sixty snapshots of a long draft is more than
@@ -2697,7 +2698,7 @@ In the shape of where you are`;
     $("dlist").innerHTML = S.history.map(h => {
       const d = new Date(h.at);
       const first = (h.text.split("\n").find(l => l.trim()) || "").slice(0, 32);
-      return `<button class="ditem ${String(h.id) === String(selA) ? "on" : ""}" data-snap="${h.id}">
+      return `<button class="ditem ${String(h.id) === String(selA) ? "on" : ""}" data-snap="${esc(h.id)}">
         <b>${esc(h.note || "snapshot")} · ${d.toLocaleDateString()}</b>
         <small>${clock(d)} · ${esc(first)}…</small></button>`;
     }).join("");
@@ -2705,9 +2706,9 @@ In the shape of where you are`;
       selA = String(b.dataset.snap); renderDrafts();
     });
 
-    const optsA = S.history.map(h => `<option value="${h.id}" ${String(h.id) === String(selA) ? "selected" : ""}>${esc((h.note || "snapshot") + " · " + new Date(h.at).toLocaleString())}</option>`).join("");
+    const optsA = S.history.map(h => `<option value="${esc(h.id)}" ${String(h.id) === String(selA) ? "selected" : ""}>${esc((h.note || "snapshot") + " · " + new Date(h.at).toLocaleString())}</option>`).join("");
     const optsB = `<option value="current" ${selB === "current" ? "selected" : ""}>current draft</option>` +
-      S.history.map(h => `<option value="${h.id}" ${String(h.id) === String(selB) ? "selected" : ""}>${esc((h.note || "snapshot") + " · " + new Date(h.at).toLocaleString())}</option>`).join("");
+      S.history.map(h => `<option value="${esc(h.id)}" ${String(h.id) === String(selB) ? "selected" : ""}>${esc((h.note || "snapshot") + " · " + new Date(h.at).toLocaleString())}</option>`).join("");
     $("dA").innerHTML = optsA; $("dB").innerHTML = optsB;
     if (!$("dA").onchange) {
       $("dA").onchange = e => { selA = e.target.value; renderDrafts(); };

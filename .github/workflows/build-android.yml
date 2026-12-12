@@ -24,13 +24,8 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - name: Run KUJO Core Regression Suite (if present)
-        run: |
-          if [ -f "www/proto/regress.js" ]; then
-            node www/proto/regress.js
-          else
-            echo "regress.js not found in www/proto/, skipping test gate."
-          fi
+      - name: Run KUJO Core Regression Suite
+        run: node www/proto/regress.js
 
       - name: Install Capacitor dependencies
         run: npm install
@@ -42,11 +37,25 @@ jobs:
           fi
           npx cap sync android
 
-      - name: Build Debug APK
+      - name: Setup Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build Debug APK (with Maven 429 retry)
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug
+          attempt=1
+          max_attempts=4
+          until ./gradlew assembleDebug --no-daemon; do
+            if [ "$attempt" -ge "$max_attempts" ]; then
+              echo "Gradle assembleDebug failed after $max_attempts attempts."
+              exit 1
+            fi
+            sleep_sec=$((attempt * 15))
+            echo "Gradle hit transient error (likely Maven 429). Retrying in ${sleep_sec}s (attempt $((attempt + 1))/$max_attempts)..."
+            sleep "$sleep_sec"
+            attempt=$((attempt + 1))
+          done
 
       - name: Upload KUJO APK Artifact
         uses: actions/upload-artifact@v4

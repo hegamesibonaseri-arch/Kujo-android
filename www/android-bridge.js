@@ -17,6 +17,7 @@
   /* ---------- 1. Atomic 4-Key Filesystem Persistence ---------- */
   let writeTimer = null;
   let storeCache = {};
+  let flushInFlight = null;
 
   async function hydrateFromAndroid() {
     if (!isNative || !Filesystem) return;
@@ -37,7 +38,11 @@
           });
         }
       }
-    } catch (_) {
+    } catch (e) {
+      const msg = String((e && e.message) || e || "");
+      if (!/does not exist|ENOENT|not found/i.test(msg)) {
+        console.warn("[KUJO Bridge] Hydrate failed, falling back to localStorage:", e);
+      }
       KEYS.forEach((k) => {
         try {
           const v = localStorage.getItem(k);
@@ -47,21 +52,39 @@
     }
   }
 
-  function scheduleNativeFlush() {
+  async function flushNow() {
     if (!isNative || !Filesystem) return;
     clearTimeout(writeTimer);
-    writeTimer = setTimeout(async () => {
+    writeTimer = null;
+    if (flushInFlight) return flushInFlight;
+    const payload = JSON.stringify(storeCache);
+    const tmpFile = STORE_FILE + ".tmp";
+    flushInFlight = (async () => {
       try {
         await Filesystem.writeFile({
-          path: STORE_FILE,
-          data: JSON.stringify(storeCache),
+          path: tmpFile,
+          data: payload,
           directory: "DATA",
           encoding: "utf8"
         });
+        await Filesystem.rename({
+          from: tmpFile,
+          to: STORE_FILE,
+          directory: "DATA"
+        });
       } catch (e) {
-        console.warn("[KUJO Bridge] Filesystem write failed:", e);
+        console.warn("[KUJO Bridge] Atomic filesystem write failed:", e);
+      } finally {
+        flushInFlight = null;
       }
-    }, 180);
+    })();
+    return flushInFlight;
+  }
+
+  function scheduleNativeFlush() {
+    if (!isNative || !Filesystem) return;
+    clearTimeout(writeTimer);
+    writeTimer = setTimeout(() => { flushNow(); }, 180);
   }
 
   function patchLocalStorage() {
@@ -99,10 +122,11 @@
     return origRevokeURL(url);
   };
 
-  async function handleNativeDownload(filename, blob) {
+  async function handleNativeDownload(filename, blob, objectUrl) {
     if (!Filesystem) return false;
     try {
       const text = await blob.text();
+      if (objectUrl) blobRegistry.delete(objectUrl);
       const safeName = String(filename || "song.kujo").replace(/[\\/:*?"<>|]+/g, "_");
       const isProject = safeName.toLowerCase().endsWith(".kujo");
 
@@ -144,7 +168,7 @@
     const origClick = HTMLAnchorElement.prototype.click;
     HTMLAnchorElement.prototype.click = function () {
       if (this.download && this.href && blobRegistry.has(this.href)) {
-        handleNativeDownload(this.download, blobRegistry.get(this.href));
+        handleNativeDownload(this.download, blobRegistry.get(this.href), this.href);
         return;
       }
       return origClick.call(this);
@@ -164,16 +188,36 @@
     };
   }
 
-  /* ---------- 4. Android Audio Focus & Lifecycle ---------- */
+  /* ---------- 4. Android Audio Focus, Lifecycle & Hardware Back ---------- */
   if (isNative && App && App.addListener) {
     App.addListener("appStateChange", ({ isActive }) => {
       if (!isActive) {
         if (global.KujoAudio && global.KujoAudio.isPlaying()) {
           global.KujoAudio.stop(true);
         }
-        scheduleNativeFlush();
+        flushNow();
       }
     });
+
+    App.addListener("backButton", () => {
+      const rightPane = document.querySelector(".pane.right.m-open");
+      if (rightPane) {
+        const closeBtn = document.getElementById("mSheetClose");
+        if (closeBtn) closeBtn.click();
+        return;
+      }
+      const onView = document.querySelector(".view.on");
+      if (onView && onView.id !== "view-write") {
+        const writeNav = document.querySelector('.nav button[data-view="write"]');
+        if (writeNav) writeNav.click();
+        return;
+      }
+      if (App.exitApp) App.exitApp();
+    });
+  }
+
+  if (isNative) {
+    global.addEventListener("pagehide", () => { flushNow(); });
   }
 
   /* ---------- 5. Boot Sequence: Hydrate -> Load ui.js -> Load mobile-shell.js ---------- */
@@ -182,16 +226,22 @@
       const s = document.createElement("script");
       s.src = src;
       s.onload = resolve;
-      s.onerror = reject;
+      s.onerror = () => reject(new Error("Failed to load script: " + src));
       document.body.appendChild(s);
     });
   }
 
   async function boot() {
-    await hydrateFromAndroid();
-    patchLocalStorage();
-    await loadScript("proto/ui.js");
-    await loadScript("mobile-shell.js");
+    try {
+      await hydrateFromAndroid();
+      patchLocalStorage();
+      await loadScript("proto/ui.js");
+      await loadScript("mobile-shell.js");
+    } catch (err) {
+      console.error("[KUJO Bridge] Boot failed:", err);
+      const st = document.getElementById("savestate");
+      if (st) st.textContent = "startup error — please restart KUJO";
+    }
   }
 
   if (document.readyState === "loading") {
